@@ -1,1 +1,191 @@
+<!DOCTYPE html>
+<html lang="fr" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réservation des repas</title>
+<style>
+  body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#eef3f9;color:#1c2a3a}
+  [hidden]{display:none!important}
+  .top{background:#1f4e9c;color:#fff;padding:16px;text-align:center}
+  .top h1{margin:0;font-size:20px}
+  .top small{display:block;margin-top:4px;opacity:.9}
+  .box{max-width:460px;margin:0 auto;padding:16px}
+  .card{background:#fff;border:1px solid #d5deea;border-radius:10px;padding:14px;margin-bottom:12px}
+  .card h3{margin:0 0 8px;font-size:16px;text-transform:capitalize}
+  label.f{display:block;margin:10px 0 4px;font-size:14px}
+  input[type=tel],input[type=password]{width:100%;box-sizing:border-box;padding:12px;font-size:16px;border:1px solid #b9c6d8;border-radius:8px}
+  button{width:100%;padding:13px;font-size:16px;border:0;border-radius:8px;background:#1f4e9c;color:#fff;margin-top:14px}
+  button.sec{background:#e3e9f2;color:#1f4e9c}
+  button:disabled{opacity:.6}
+  .meal{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid #edf1f6;font-size:16px}
+  .meal:first-of-type{border-top:0}
+  .meal input{width:22px;height:22px;flex:none}
+  .menu{font-size:13px;color:#51627a;margin-top:2px}
+  #msg{margin-top:12px;padding:10px;border-radius:8px;font-size:14px}
+  .err{background:#fdeaea;color:#a12727}
+  .ok{background:#e6f5e9;color:#1f6b33}
+  .info{font-size:14px;color:#51627a;margin:0 0 12px}
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>Réservation des repas</h1>
+  <small>حجز الوجبات</small>
+</div>
+<div class="box">
+  <div id="login">
+    <label class="f" for="mat">Matricule / رقم التسجيل</label>
+    <input type="tel" id="mat" autocomplete="username">
+    <label class="f" for="code">Code secret / الرمز السري</label>
+    <input type="password" id="code" autocomplete="current-password">
+    <button id="btnLogin" onclick="connexion()">Se connecter / دخول</button>
+  </div>
 
+  <div id="app" hidden>
+    <div class="card">
+      <strong id="nom"></strong>
+      <p class="info" id="regime"></p>
+    </div>
+    <div id="days"></div>
+    <button id="btnSave" onclick="enregistrer()">Enregistrer / حفظ</button>
+    <button class="sec" onclick="sortir()">Quitter / خروج</button>
+  </div>
+
+  <div id="msg" hidden></div>
+</div>
+
+<script>
+// Adresse du script Google (le meme lien que celui qui fonctionne deja)
+const API = 'https://script.google.com/macros/s/AKfycbx3CwyAP5oar8m1pnmGWZDDKBodVI67Nqaxn3J4vs8wC0LpRFl6jbjUWsdcc3GVvfPeEw/exec';
+
+var ME = {mat: '', code: ''};
+var MAX = 1;
+
+function $(id) { return document.getElementById(id); }
+
+function msg(t, erreur) {
+  var m = $('msg');
+  if (!t) { m.hidden = true; return; }
+  m.hidden = false;
+  m.className = erreur ? 'err' : 'ok';
+  m.textContent = t;
+}
+
+function busy(b) {
+  $('btnLogin').disabled = b;
+  $('btnSave').disabled = b;
+}
+
+// Appel au script Google par JSONP (fonctionne sans connexion)
+function appeler(params, ok, ko) {
+  var cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+  var s = document.createElement('script');
+  var qs = Object.keys(params).map(function (k) {
+    return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]);
+  }).join('&');
+  window[cb] = function (data) {
+    delete window[cb];
+    document.body.removeChild(s);
+    if (data && data.error) ko(data.error); else ok(data);
+  };
+  s.src = API + '?' + qs + '&callback=' + cb;
+  s.onerror = function () { delete window[cb]; ko('Connexion impossible. Reessayez.'); };
+  document.body.appendChild(s);
+}
+
+function connexion() {
+  var mat = $('mat').value.trim();
+  var code = $('code').value.trim();
+  if (!mat || !code) { msg('Saisissez le matricule et le code.', true); return; }
+  msg('', false);
+  busy(true);
+  appeler({action: 'login', mat: mat, code: code}, function (r) {
+    ME = {mat: mat, code: code};
+    render(r);
+    busy(false);
+  }, function (e) {
+    msg(e, true);
+    busy(false);
+  });
+}
+
+function render(r) {
+  $('login').hidden = true;
+  $('app').hidden = false;
+  $('nom').textContent = r.name;
+  $('regime').textContent = r.regime + ' - maximum ' + r.max + ' repas par jour';
+  MAX = r.max;
+  var box = $('days');
+  box.innerHTML = '';
+  r.days.forEach(function (d) {
+    var card = document.createElement('div');
+    card.className = 'card';
+    card.setAttribute('data-date', d.date);
+    var h = document.createElement('h3');
+    h.textContent = new Date(d.date + 'T12:00:00').toLocaleDateString('fr-FR', {weekday: 'long', day: '2-digit', month: '2-digit'});
+    card.appendChild(h);
+    d.meals.forEach(function (m) {
+      var lab = document.createElement('label');
+      lab.className = 'meal';
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.value = m.id;
+      cb.checked = m.checked;
+      cb.addEventListener('change', function () { limite(card, cb); });
+      var txt = document.createElement('div');
+      var nm = document.createElement('div');
+      nm.textContent = m.name;
+      var mn = document.createElement('div');
+      mn.className = 'menu';
+      mn.textContent = m.menu ? m.menu : 'Menu non communiqué';
+      txt.appendChild(nm);
+      txt.appendChild(mn);
+      lab.appendChild(cb);
+      lab.appendChild(txt);
+      card.appendChild(lab);
+    });
+    box.appendChild(card);
+  });
+}
+
+function limite(card, cb) {
+  var n = card.querySelectorAll('input:checked').length;
+  if (n > MAX) {
+    cb.checked = false;
+    msg('Maximum ' + MAX + ' repas par jour.', true);
+  } else {
+    msg('', false);
+  }
+}
+
+function enregistrer() {
+  var picks = [];
+  var cards = document.querySelectorAll('.card[data-date]');
+  for (var i = 0; i < cards.length; i++) {
+    var ids = [];
+    var cbs = cards[i].querySelectorAll('input:checked');
+    for (var j = 0; j < cbs.length; j++) { ids.push(Number(cbs[j].value)); }
+    picks.push({date: cards[i].getAttribute('data-date'), meals: ids});
+  }
+  msg('', false);
+  busy(true);
+  appeler({action: 'save', mat: ME.mat, code: ME.code, picks: JSON.stringify(picks)}, function () {
+    msg('Réservation enregistrée. تم الحفظ', false);
+    busy(false);
+  }, function (e) {
+    msg(e, true);
+    busy(false);
+  });
+}
+
+function sortir() {
+  ME = {mat: '', code: ''};
+  $('app').hidden = true;
+  $('login').hidden = false;
+  $('code').value = '';
+  msg('', false);
+}
+</script>
+</body>
+</html>
