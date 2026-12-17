@@ -16,6 +16,7 @@
   .tabs button.on{background:#1f4e9c;color:#fff}
   .card{background:#fff;border:1px solid #d5deea;border-radius:10px;padding:14px;margin-bottom:12px}
   .card h3{margin:0 0 8px;font-size:16px;text-transform:capitalize}
+  .cd{font-size:14px;margin:0 0 8px;color:#51627a;font-weight:bold}
   label.f{display:block;margin:10px 0 4px;font-size:14px}
   input[type=text],input[type=tel],input[type=password]{width:100%;box-sizing:border-box;padding:12px;font-size:16px;border:1px solid #b9c6d8;border-radius:8px}
   button{width:100%;padding:13px;font-size:16px;border:0;border-radius:8px;background:#1f4e9c;color:#fff;margin-top:14px}
@@ -182,6 +183,11 @@ function versConnexion() {
   $('code').focus();
 }
 
+// Heure limite pour reserver : minuit du jour precedant le repas (heure d'Algerie, UTC+1)
+function deadlineDe(dateStr) {
+  return new Date(dateStr + 'T00:00:00+01:00').getTime() - 86400000;
+}
+
 function render(r) {
   $('login').hidden = true;
   $('reg').hidden = true;
@@ -196,9 +202,16 @@ function render(r) {
     var card = document.createElement('div');
     card.className = 'card';
     card.setAttribute('data-date', d.date);
+    card.setAttribute('data-deadline', deadlineDe(d.date));
+
     var h = document.createElement('h3');
     h.textContent = new Date(d.date + 'T12:00:00').toLocaleDateString('fr-FR', {weekday: 'long', day: '2-digit', month: '2-digit'});
     card.appendChild(h);
+
+    var cd = document.createElement('div');
+    cd.className = 'cd';
+    card.appendChild(cd);
+
     d.meals.forEach(function (m) {
       var lab = document.createElement('label');
       lab.className = 'meal';
@@ -221,6 +234,35 @@ function render(r) {
     });
     box.appendChild(card);
   });
+
+  majCompteurs();
+  clearInterval(window.cdTimer);
+  window.cdTimer = setInterval(majCompteurs, 1000);
+}
+
+function formatReste(ms) {
+  var s = Math.floor(ms / 1000);
+  var j = Math.floor(s / 86400); s = s % 86400;
+  var h = Math.floor(s / 3600); s = s % 3600;
+  var m = Math.floor(s / 60);
+  var sec = s % 60;
+  var txt = (j > 0 ? j + ' j ' : '');
+  return txt + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+}
+
+function majCompteurs() {
+  var now = Date.now();
+  document.querySelectorAll('.card[data-date]').forEach(function (card) {
+    var span = card.querySelector('.cd');
+    if (!span) return;
+    var reste = Number(card.getAttribute('data-deadline')) - now;
+    span.textContent = reste > 0
+      ? 'Temps restant pour reserver : ' + formatReste(reste)
+      : 'Reservations fermees pour ce jour';
+    span.style.color = (reste > 0 && reste < 3600000) ? '#c62828' : '#51627a';
+    var cbs = card.querySelectorAll('input[type=checkbox]');
+    for (var i = 0; i < cbs.length; i++) { cbs[i].disabled = reste <= 0; }
+  });
 }
 
 function limite(card, cb) {
@@ -237,6 +279,8 @@ function enregistrer() {
   var picks = [];
   var cards = document.querySelectorAll('.card[data-date]');
   for (var i = 0; i < cards.length; i++) {
+    // on ignore les jours dont le delai est depasse
+    if (Number(cards[i].getAttribute('data-deadline')) - Date.now() <= 0) continue;
     var ids = [];
     var cbs = cards[i].querySelectorAll('input:checked');
     for (var j = 0; j < cbs.length; j++) { ids.push(Number(cbs[j].value)); }
@@ -255,6 +299,7 @@ function enregistrer() {
 
 function sortir() {
   ME = {mat: '', code: ''};
+  clearInterval(window.cdTimer);
   $('app').hidden = true;
   $('tabs').hidden = false;
   $('code').value = '';
