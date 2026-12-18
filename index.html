@@ -31,12 +31,15 @@
   .ok{background:#e6f5e9;color:#1f6b33}
   .info{font-size:14px;color:#51627a;margin:0 0 12px}
   .code{font-size:40px;font-weight:bold;letter-spacing:8px;text-align:center;color:#1f4e9c;background:#fff;border:2px dashed #1f4e9c;border-radius:10px;padding:16px;margin:14px 0}
+  .succes{text-align:center;padding:24px 14px}
+  .succes .icon{font-size:64px;color:#1f6b33;line-height:1}
+  .succes h3{font-size:22px;color:#1f6b33;text-transform:none;margin:10px 0}
 </style>
 </head>
 <body>
 <div class="top">
   <h1>Reservation des repas</h1>
-  <small>Hijz al-wajabat</small>
+  <small>حجز الوجبات</small>
 </div>
 <div class="box">
 
@@ -84,6 +87,14 @@
     <div id="days"></div>
     <button id="btnSave" onclick="enregistrer()">Enregistrer</button>
     <button class="sec" onclick="sortir()">Quitter</button>
+  </div>
+
+  <!-- Succes apres enregistrement -->
+  <div id="okBox" class="card succes" hidden>
+    <div class="icon">&#10004;</div>
+    <h3>تم الحجز بنجاح</h3>
+    <p class="info">سيعود التطبيق إلى الصفحة الرئيسية بعد <strong id="okSec">10</strong> ثوان</p>
+    <button onclick="retourAccueil()">موافق</button>
   </div>
 
   <div id="msg" hidden></div>
@@ -192,6 +203,7 @@ function render(r) {
   $('login').hidden = true;
   $('reg').hidden = true;
   $('tabs').hidden = true;
+  $('okBox').hidden = true;
   $('app').hidden = false;
   $('nom').textContent = r.name;
   $('regime').textContent = r.regime + ' - maximum ' + r.max + ' repas par jour';
@@ -289,18 +301,40 @@ function enregistrer() {
   msg('', false);
   busy(true);
   appeler({action: 'save', mat: ME.mat, code: ME.code, picks: JSON.stringify(picks)}, function () {
-    msg('Reservation enregistree.', false);
-    busy(false);
+    afficherSucces();
   }, function (e) {
     msg(e, true);
     busy(false);
   });
 }
 
+// Ecran de succes avec compte a rebours, puis retour automatique
+function afficherSucces() {
+  busy(false);
+  $('app').hidden = true;
+  $('okBox').hidden = false;
+  var n = 10;
+  $('okSec').textContent = n;
+  clearInterval(window.okTimer);
+  window.okTimer = setInterval(function () {
+    n--;
+    $('okSec').textContent = n;
+    if (n <= 0) retourAccueil();
+  }, 1000);
+}
+
+function retourAccueil() {
+  clearInterval(window.okTimer);
+  $('okBox').hidden = true;
+  sortir();
+}
+
 function sortir() {
   ME = {mat: '', code: ''};
   clearInterval(window.cdTimer);
+  clearInterval(window.okTimer);
   $('app').hidden = true;
+  $('okBox').hidden = true;
   $('tabs').hidden = false;
   $('code').value = '';
   onglet('login');
